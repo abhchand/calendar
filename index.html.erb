@@ -163,15 +163,13 @@
     </script>
   </head>
   <body>
-    <% year = calendar[1][0].first.year %>
-
     <h1 class='heading'>Weekend Calendar</h1>
     <h2 class='subheading'><%= year %></h2>
 
     <section class='calendar'>
       <%# Header %>
       <div class='header'>
-        <% calendar[0][0].each do |day| %>
+        <% calendar.values.first.first.each do |day| %>
         <div class='day'>
           <%= Date::ABBR_DAYNAMES[day.wday][0].upcase %>
         </div>
@@ -179,11 +177,11 @@
       </div>
 
       <%# Content %>
-      <% calendar.each_with_index do |month, idx| %>
-        <div class='month' data-month='<%= idx+1 %>'>
-          <div class='month__label'><%=  Date::ABBR_MONTHNAMES[idx+1].upcase %></div>
+      <% calendar.each do |month, weeks| %>
+        <div class='month' data-month='<%= month.strftime('%Y-%m') %>'>
+          <div class='month__label'><%= Date::ABBR_MONTHNAMES[month.month].upcase %></div>
           <div class='month__container'>
-            <% month.each do |week| %>
+            <% weeks.each do |week| %>
             <div class='week'>
               <% descriptions = [] %>
               <div class='days'>
@@ -211,7 +209,7 @@
 
       <%# Footer - just repeate the header %>
       <div class='header'>
-        <% calendar[0][0].each do |day| %>
+        <% calendar.values.first.first.each do |day| %>
         <div class='day'>
           <%= Date::ABBR_DAYNAMES[day.wday][0].upcase %>
         </div>
