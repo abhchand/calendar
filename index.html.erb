@@ -11,7 +11,7 @@
     <meta name="description" content="Calendar of abhchand">
     <meta name="author" content="abhchand">
     <meta property="og:image" content="https://abhchand.me/assets/images/me/profile-thumb.jpg" />
-    <meta name=”robots” content="noindex, nofollow">
+    <meta name="robots" content="noindex, nofollow">
 
     <!-- CSS -->
     <style>
@@ -200,7 +200,7 @@
                   </div>
                 <% end %>
               </div>
-              <span class='desc'><%= descriptions.flatten.compact.uniq.join(', ') %></span>
+              <span class='desc'><%= ERB::Util.html_escape(descriptions.flatten.compact.uniq.join(", ")) %></span>
             </div>
             <% end %>
           </div>

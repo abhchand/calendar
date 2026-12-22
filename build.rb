@@ -1,79 +1,118 @@
 #!/usr/bin/env ruby
 
-require 'active_support'
-require 'active_support/core_ext/numeric/time'
-require 'date'
+# Step 2: reads the (manually edited) JSON file of events and builds the HTML pages
+
 require 'erb'
-require 'ostruct'
+require 'json'
 
-require_relative 'calendar'
+require_relative 'config'
 
-week_starts_on = 'Wed'
-ics_file = "rna.ics"
-
-start_date = Date.new(Date.today.year + 1, 1, 1) # Jan 2027
-end_date = Date.new(Date.today.year + 2, 1, 9) # Jan 2028
-
-# Capture this before `start_date` is adjusted below
-year = start_date.year
-
-week_starts_on_idx = Date::ABBR_DAYNAMES.index(week_starts_on)
-start_date_idx = start_date.wday
-
-
-# Adjust start date so that the calendar begins on the desired "start of week"
-while(true) do
-  break if start_date.wday == week_starts_on_idx
-  start_date = start_date - 1
-end
+MAIN_PAGE = 'index'
+PAGE_NAME = /\A[a-z0-9_-]+\z/
 
 #
-# Parse ICS events
+# Load events
 #
 
-parser = ICSParser.new(ics_file)
-events = parser.parse_events
+def parse_event(data, position)
+  label = "Event #{position}"
+  abort "#{label}: must be an object" unless data.is_a?(Hash)
 
-event_map = {}
-events.each do |e|
-  (e.start..e.end).each do |dt|
-    event_map[dt] ||= []
-    event_map[dt] << e.summary
+  name = data['name']
+  abort "#{label}: missing `name`" unless name.is_a?(String) && !name.strip.empty?
+  label = "#{label} (#{name})"
+
+  start_date, end_date = %w[start_date end_date].map do |key|
+    Date.strptime(data[key].to_s, '%Y-%m-%d')
+  rescue Date::Error
+    abort "#{label}: `#{key}` must be a date like 2027-01-31"
   end
+  abort "#{label}: `end_date` is before `start_date`" if end_date < start_date
+
+  visibility = data.fetch('visibility', [])
+  unless visibility.is_a?(Array) &&
+      visibility.all? { |v| v.is_a?(String) && v.match?(PAGE_NAME) && v != MAIN_PAGE }
+    abort "#{label}: `visibility` must be a list of names using only a-z, 0-9, " \
+      "- and _, and can't include \"#{MAIN_PAGE}\""
+  end
+
+  { name: name, start: start_date, end: end_date, visibility: visibility }
 end
+
+unless File.exist?(EVENTS_FILE)
+  abort "#{File.basename(EVENTS_FILE)} not found. Run extract.rb first."
+end
+
+begin
+  json = JSON.parse(File.read(EVENTS_FILE, encoding: 'UTF-8'))
+rescue JSON::ParserError => e
+  abort "#{File.basename(EVENTS_FILE)} is not valid JSON: #{e.message}"
+end
+abort "#{File.basename(EVENTS_FILE)} must contain a list of events" unless json.is_a?(Array)
+
+events = json.each_with_index.map { |data, idx| parse_event(data, idx + 1) }
 
 #
 # Build calendar structure
 #
 
+week_starts_on_idx = Date::ABBR_DAYNAMES.index(WEEK_STARTS_ON)
+
+# Adjust start date so that the calendar begins on the desired "start of week"
+first_day = START_DATE
+first_day -= 1 until first_day.wday == week_starts_on_idx
+
 # Maps the first day of each month to its weeks. Keyed by year and month, so that
 # a trailing January is kept separate from the first one.
 calendar = {}
 
-# Initialize calendar with months and days
-(start_date..end_date).each do |date|
-  # We only care about days that are the start of the week
-  next unless date.wday == week_starts_on_idx
+first_day.step(END_DATE, 7) do |date|
+  week = (date..(date + 6)).to_a
 
-  # Build week
-  week = []
-  (date..(date + 6)).to_a.each { |day| week << day }
-
-  # Add week to the relevant month
   # If a week spans across a new month, we want to include this week in the
   # NEW month, so we look at the last day
-  last_day = date + 6
-  month = Date.new(last_day.year, last_day.month, 1)
+  month = Date.new(week.last.year, week.last.month, 1)
   calendar[month] ||= []
   calendar[month] << week
 end
 
 #
-# Render Template
+# Render pages
 #
 
-template = File.read('index.html.erb')
-vars = { year: year, calendar: calendar, event_map: event_map }
+# Maps each date to the event names shown on the given page. The main page shows
+# all names. Other pages only show names of events that list the page.
+def event_map_for(page, events)
+  events.each_with_object({}) do |event, map|
+    visible = page == MAIN_PAGE || event[:visibility].include?(page)
 
-output = ERB.new(template).result(OpenStruct.new(vars).instance_eval { binding })
-File.open(__dir__ + '/docs/index.html', 'w') { |file| file.write(output) }
+    (event[:start]..event[:end]).each do |date|
+      map[date] ||= []
+      map[date] << (visible ? event[:name] : 'Busy')
+    end
+  end
+end
+
+template = ERB.new(File.read(TEMPLATE_FILE, encoding: 'UTF-8'))
+pages = [MAIN_PAGE, *events.flat_map { |e| e[:visibility] }.uniq.sort]
+
+# Render everything before touching the output folder
+output = pages.to_h do |page|
+  html = template.result_with_hash(
+    year: START_DATE.year,
+    calendar: calendar,
+    event_map: event_map_for(page, events)
+  )
+  [File.join(OUTPUT_DIR, "#{page}.html"), html]
+end
+
+# Remove pages from earlier builds that no longer apply
+(Dir.glob(File.join(OUTPUT_DIR, '*.html')) - output.keys).each do |path|
+  File.delete(path)
+  puts "Deleted #{File.basename(path)}"
+end
+
+output.each do |path, html|
+  File.write(path, html)
+  puts "Wrote #{File.basename(path)}"
+end

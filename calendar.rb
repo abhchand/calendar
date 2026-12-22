@@ -1,10 +1,25 @@
 #!/usr/bin/env ruby
 
-# Parses an ICS file and extracts public events with their start and end times
+require 'active_support'
+require 'active_support/time'
+
+# Parses an ICS file and extracts all events with their start and end dates.
+# Both dates are inclusive.
 
 class ICSParser
-  Event = Struct.new(:summary, :start, :end)
+  Event = Struct.new(:summary, :start, :end, :rrule) do
+    # Whether this is a recurring event that may still occur on or after `date`
+    def recurs_from?(date)
+      return false unless rrule
+
+      ends_on = rrule[/UNTIL=(\d{8})/, 1]
+      ends_on.nil? || Date.strptime(ends_on, '%Y%m%d') >= date
+    end
+  end
+
   TAG = /\[public\]/
+  TIME_ZONE = ActiveSupport::TimeZone['America/New_York']
+  ESCAPES = { '\\n' => ' ', '\\N' => ' ' }
 
   def initialize(file_path)
     @file_path = file_path
@@ -12,44 +27,26 @@ class ICSParser
 
   def parse_events
     events = []
-    current_event = {}
-    in_event = false
+    current_event = nil
+    in_alarm = false
 
-    File.foreach(@file_path) do |line|
-      line = line.strip
+    unfolded_lines.each do |line|
+      case line
+      when 'BEGIN:VEVENT' then current_event = {}
+      when 'END:VEVENT'
+        events << build_event(current_event)
+        current_event = nil
+      # Alarms are nested in events and can have their own summary
+      when 'BEGIN:VALARM' then in_alarm = true
+      when 'END:VALARM' then in_alarm = false
+      else
+        next if current_event.nil? || in_alarm
 
-      if line == "BEGIN:VEVENT"
-        in_event = true
-        current_event = {}
-      elsif line == "END:VEVENT"
-        in_event = false
-        if current_event[:summary]&.match?(TAG)
-          # `parse_datetime` returns `Time` and zone, but we want `Date`
-          start_date = parse_datetime(current_event[:start]).to_date
-          end_date = parse_datetime(current_event[:end]).to_date
-
-          # All-day events have an exclusive end date (the day after the last day)
-          if all_day?(current_event[:end])
-            end_date = [end_date - 1, start_date].max
-          end
-
-          events << Event.new(
-            # Replace tag. Also replace commas which are literally escaped
-            # and end up as "\,"
-            current_event[:summary].gsub(TAG, '').gsub(/\\,/, ',').strip,
-            start_date,
-            end_date
-          )
-        end
-      elsif in_event
-        if line.start_with?("SUMMARY:")
-          current_event[:summary] = line.sub("SUMMARY:", "")
-        elsif line.start_with?("DTSTART")
-
-          current_event[:start] = extract_datetime_value(line)
-        elsif line.start_with?("DTEND")
-          current_event[:end] = extract_datetime_value(line)
-        end
+        # Handle both formats:
+        # DTSTART:20221026T190000Z
+        # DTSTART;VALUE=DATE:20230715
+        key, value = line.split(':', 2)
+        current_event[key.split(';').first] = value if value
       end
     end
 
@@ -58,47 +55,49 @@ class ICSParser
 
   private
 
-  def extract_datetime_value(line)
-    # Handle both formats:
-    # DTSTART:20221026T190000Z
-    # DTSTART;VALUE=DATE:20230715
-    if line.include?(":")
-      line.split(":", 2).last
-    else
-      line
-    end
+  # Long lines are split, with each continuation line starting with a space or tab
+  def unfolded_lines
+    File.read(@file_path, encoding: 'UTF-8').gsub(/\r?\n[ \t]/, '').split(/\r?\n/)
   end
 
-  # All-day values are only a date, e.g. 20230715
-  def all_day?(value)
-    value&.length == 8
+  def build_event(fields)
+    start_date = parse_datetime(fields['DTSTART']).to_date
+
+    Event.new(
+      parse_summary(fields['SUMMARY']),
+      start_date,
+      [parse_end_date(fields['DTEND']) || start_date, start_date].max,
+      fields['RRULE']
+    )
   end
 
-  def parse_datetime(value)
+  def parse_summary(value)
+    summary = value.to_s
+      .gsub(/\\(.)/) { |escaped| ESCAPES.fetch(escaped, $1) }
+      .gsub(TAG, '')
+      .strip
+
+    summary.empty? ? '(no title)' : summary
+  end
+
+  # The end of an event is exclusive, so an event ending at midnight (which
+  # includes all-day events) has its last day on the day before
+  def parse_end_date(value)
     return nil unless value
 
-    if all_day?(value)
-      # All-day event: 20230715
-      year = value[0, 4].to_i
-      month = value[4, 2].to_i
-      day = value[6, 2].to_i
-      Time.new(year, month, day)
-    elsif value.length >= 15
-      # DateTime: 20221026T190000Z or 20221026T190000
-      year = value[0, 4].to_i
-      month = value[4, 2].to_i
-      day = value[6, 2].to_i
-      hour = value[9, 2].to_i
-      min = value[11, 2].to_i
-      sec = value[13, 2].to_i
+    time = parse_datetime(value)
+    time == time.beginning_of_day ? time.to_date - 1 : time.to_date
+  end
 
-      if value.end_with?("Z")
-        Time.utc(year, month, day, hour, min, sec)
-      else
-        Time.new(year, month, day, hour, min, sec)
-      end
+  # Handles 20230715 (all-day), 20221026T190000Z (UTC) and 20221026T190000 (local)
+  def parse_datetime(value)
+    parts = value.scan(/\A(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2}))?/).first
+    parts = parts.compact.map(&:to_i)
+
+    if value.end_with?('Z')
+      Time.utc(*parts).in_time_zone(TIME_ZONE)
     else
-      value
+      TIME_ZONE.local(*parts)
     end
   end
 end
