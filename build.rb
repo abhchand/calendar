@@ -77,6 +77,14 @@ first_day.step(END_DATE, 7) do |date|
   calendar[month] << week
 end
 
+# Split the months into two columns, at the start of the month that is closest to
+# the midpoint of the date range (e.g. July 1 for a standard year)
+midpoint = START_DATE + (END_DATE - START_DATE).to_i / 2
+month_start = Date.new(midpoint.year, midpoint.month, 1)
+split_date = [month_start, month_start.next_month].min_by { |d| (d - midpoint).abs }
+
+columns = calendar.partition { |month, _| month < split_date }.reject(&:empty?)
+
 #
 # Render pages
 #
@@ -109,7 +117,7 @@ pages = [MAIN_PAGE, *events.flat_map { |e| e[:visibility] }.uniq.sort]
 output = pages.to_h do |page|
   html = template.result_with_hash(
     year: START_DATE.year,
-    calendar: calendar,
+    columns: columns,
     event_dates: event_dates,
     labels: labels_for(page, events, first_day)
   )

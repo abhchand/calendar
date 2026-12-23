@@ -28,7 +28,28 @@
       }
 
       .calendar {
+        display: flex;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 40px;
         width: 100%;
+      }
+
+      .calendar .column {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+
+      /* Stack the columns when there isn't enough room for both */
+      @media (max-width: 900px) {
+        .calendar {
+          flex-direction: column;
+        }
+
+        .calendar .column {
+          flex: none;
+          width: 100%;
+        }
       }
 
       .calendar .header {
@@ -80,11 +101,12 @@
         flex-wrap: nowrap;
         justify-content: flex-start;
         align-items: center;
-        height: 25px;
+        /* Grows if a long label wraps */
+        min-height: 25px;
         margin-top: 7px;
       }
 
-      <%# The first week of the year should have no margin %>
+      <%# The first week of each column should have no margin %>
       .calendar .month:nth-child(2) .week:first-child {
         margin-top: 0;
       }
@@ -95,6 +117,8 @@
         flex-wrap: nowrap;
         justify-content: flex-start;
         align-items: center;
+        flex-shrink: 0;
+        height: 25px;
       }
 
       .calendar .day {
@@ -109,7 +133,6 @@
       }
 
       .calendar .day--weekend {
-        background-color: #FFFFCC;
       }
 
       .calendar .day--event {
@@ -167,54 +190,59 @@
     <h2 class='subheading'><%= year %></h2>
 
     <section class='calendar'>
-      <%# Header %>
-      <div class='header'>
-        <% calendar.values.first.first.each do |day| %>
-        <div class='day'>
-          <%= Date::ABBR_DAYNAMES[day.wday][0].upcase %>
-        </div>
-        <% end %>
-      </div>
-
-      <%# Content %>
-      <% calendar.each do |month, weeks| %>
-        <div class='month' data-month='<%= month.strftime('%Y-%m') %>'>
-          <div class='month__label'><%= Date::ABBR_MONTHNAMES[month.month].upcase %></div>
-          <div class='month__container'>
-            <% weeks.each do |week| %>
-            <div class='week'>
-              <% descriptions = [] %>
-              <div class='days'>
-                <% week.each do |day| %>
-                  <% descriptions << labels[day] %>
-                  <div
-                    class='<%=
-                      [
-                        'day',
-                        ('day--weekend' if [0,6].include?(day.wday)),
-                        ('day--event' if event_dates.include?(day))
-                      ].compact.join(' ')
-                    %>'
-                    data-date='<%= day.strftime('%Y-%m-%d') %>'>
-                    <%= day.day %>
-                  </div>
-                <% end %>
-              </div>
-              <span class='desc'><%= ERB::Util.html_escape(descriptions.flatten.compact.uniq.join(", ")) %></span>
-            </div>
-            <% end %>
+      <% columns.each do |column| %>
+      <% first_week = column.first.last.first %>
+      <div class='column'>
+        <%# Header %>
+        <div class='header'>
+          <% first_week.each do |day| %>
+          <div class='day'>
+            <%= Date::ABBR_DAYNAMES[day.wday][0].upcase %>
           </div>
+          <% end %>
         </div>
-      <% end %>
 
-      <%# Footer - just repeate the header %>
-      <div class='header'>
-        <% calendar.values.first.first.each do |day| %>
-        <div class='day'>
-          <%= Date::ABBR_DAYNAMES[day.wday][0].upcase %>
-        </div>
+        <%# Content %>
+        <% column.each do |month, weeks| %>
+          <div class='month' data-month='<%= month.strftime('%Y-%m') %>'>
+            <div class='month__label'><%= Date::ABBR_MONTHNAMES[month.month].upcase %></div>
+            <div class='month__container'>
+              <% weeks.each do |week| %>
+              <div class='week'>
+                <% descriptions = [] %>
+                <div class='days'>
+                  <% week.each do |day| %>
+                    <% descriptions << labels[day] %>
+                    <div
+                      class='<%=
+                        [
+                          'day',
+                          ('day--weekend' if [0,6].include?(day.wday)),
+                          ('day--event' if event_dates.include?(day))
+                        ].compact.join(' ')
+                      %>'
+                      data-date='<%= day.strftime('%Y-%m-%d') %>'>
+                      <%= day.day %>
+                    </div>
+                  <% end %>
+                </div>
+                <span class='desc'><%= ERB::Util.html_escape(descriptions.flatten.compact.uniq.join(", ")) %></span>
+              </div>
+              <% end %>
+            </div>
+          </div>
         <% end %>
+
+        <%# Footer - just repeate the header %>
+        <div class='header'>
+          <% first_week.each do |day| %>
+          <div class='day'>
+            <%= Date::ABBR_DAYNAMES[day.wday][0].upcase %>
+          </div>
+          <% end %>
+        </div>
       </div>
+      <% end %>
     </section>
   </body>
 </html>
