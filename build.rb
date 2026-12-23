@@ -76,24 +76,29 @@ day_names = Date::ABBR_DAYNAMES.rotate(week_starts_on_idx).map { |name| name[0] 
 # Render pages
 #
 
-# Dates to highlight, which are the same on every page
-event_dates = events.flat_map { |e| (e[:start]..e[:end]).to_a }.to_set
+# The main page shows all event names. Other pages only show names of events that
+# list the page, and the rest are shown as busy.
+def visible?(event, page)
+  page == MAIN_PAGE || event[:visibility].include?(page)
+end
 
-# Maps dates to the event labels shown on the given page. An event is labelled only
-# on its first day, so that the label appears once even if it spans several weeks.
-# Events already under way when the calendar begins are labelled on `START_DATE`.
-#
-# The main page shows all names. Other pages only show names of events that list
-# the page.
+# All dates covered by the given events
+def dates_for(events)
+  events.flat_map { |e| (e[:start]..e[:end]).to_a }.to_set
+end
+
+# Maps dates to the event labels shown on the given page, using `:busy` in place of
+# names that are hidden there. An event is labelled only on its first day, so that
+# the label appears once even if it spans several weeks. Events already under way
+# when the calendar begins are labelled on `START_DATE`.
 def labels_for(page, events)
   events.each_with_object({}) do |event, labels|
     next if event[:end] < START_DATE
 
-    visible = page == MAIN_PAGE || event[:visibility].include?(page)
     date = [event[:start], START_DATE].max
 
     labels[date] ||= []
-    labels[date] << (visible ? event[:name] : 'Busy')
+    labels[date] << (visible?(event, page) ? event[:name] : :busy)
   end
 end
 
@@ -106,7 +111,8 @@ output = pages.to_h do |page|
     year: START_DATE.year,
     months: months,
     day_names: day_names,
-    event_dates: event_dates,
+    event_dates: dates_for(events),
+    busy_dates: dates_for(events.reject { |e| visible?(e, page) }),
     labels: labels_for(page, events)
   )
   [File.join(OUTPUT_DIR, "#{page}.html"), html]

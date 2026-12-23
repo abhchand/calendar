@@ -21,7 +21,7 @@ python3 -m http.server --directory ./docs/ 9000   # preview at localhost:9000
 - `extract.rb`: writes the events that start within the date range to `events.json`.
 - `calendar.rb`: `ICSParser`, a small hand-written ICS parser that returns `Event(summary, start, end, rrule)` structs with `Date` values.
 - `build.rb`: validates `events.json`, groups weeks into months, and renders the template once per page.
-- `index.html.erb`: the template for every page, with inline CSS and JS. Receives `year`, `months` (each with `first_day` and `weeks`, a week being 7 dates or `nil` for blank cells), `day_names`, `event_dates` (set of dates to highlight) and `labels` (`Date` => array of names to show). Today's date is highlighted client-side.
+- `index.html.erb`: the template for every page, with inline CSS and JS. Receives `year`, `months` (each with `first_day` and `weeks`, a week being 7 dates or `nil` for blank cells), `day_names`, `event_dates` (set of dates to highlight), `busy_dates` (the subset with a hidden event) and `labels` (`Date` => array of names to show, or `:busy`). Today's date is highlighted client-side.
 - `ics2tsv.sh`: standalone helper that dumps every event in an ICS file as TSV. Not part of the build, and it does not filter by date.
 
 ## Visibility
@@ -29,7 +29,7 @@ python3 -m http.server --directory ./docs/ 9000   # preview at localhost:9000
 Events in `events.json` have `name`, `start_date`, `end_date` (inclusive) and an optional `visibility` list of page names.
 
 - `index.html` names every event.
-- Each name used in `visibility` gets a page, e.g. `foo.html`. Events that don't list that page, including those with no `visibility`, are shown as "Busy".
+- Each name used in `visibility` gets a page, e.g. `foo.html`. Events that don't list that page, including those with no `visibility`, are shown as "Busy", with a gray label and reddish days. A day with both a named and a hidden event is shown as busy.
 - `build.rb` deletes any `docs/*.html` it didn't just generate, so removed pages don't linger.
 
 ## Privacy

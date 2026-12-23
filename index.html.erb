@@ -21,9 +21,6 @@
       }
 
       .heading {
-      }
-
-      .subheading {
         margin-bottom: 50px;
       }
 
@@ -91,6 +88,10 @@
         background-color: #64B5F6;
       }
 
+      .calendar .day--busy {
+        background-color: #EF9A9A;
+      }
+
       .calendar .day--today {
         font-weight: 700;
       }
@@ -99,6 +100,11 @@
         min-width: 0;
         margin-left: 5px;
         overflow-wrap: anywhere;
+      }
+
+      .calendar .desc__busy {
+        color: #757575;
+        white-space: nowrap;
       }
     </style>
 
@@ -140,8 +146,7 @@
     </script>
   </head>
   <body>
-    <h1 class='heading'>Weekend Calendar</h1>
-    <h2 class='subheading'><%= year %></h2>
+    <h1 class='heading'><%= year %> Key Dates</h1>
 
     <section class='calendar'>
       <% months.each do |month| %>
@@ -170,7 +175,8 @@
                 [
                   'day',
                   ('day--weekend' if [0,6].include?(day.wday)),
-                  ('day--event' if event_dates.include?(day))
+                  ('day--event' if event_dates.include?(day)),
+                  ('day--busy' if busy_dates.include?(day))
                 ].compact.join(' ')
               %>'
               data-date='<%= day.strftime('%Y-%m-%d') %>'>
@@ -180,7 +186,8 @@
             <% end %>
           </div>
           <% names = week.compact.flat_map { |day| labels.fetch(day, []) }.uniq %>
-          <span class='desc'><%= ERB::Util.html_escape(names.join(', ')) %></span>
+          <% descriptions = names.map { |name| name == :busy ? "<span class='desc__busy'>Busy</span>" : ERB::Util.html_escape(name) } %>
+          <span class='desc'><%= descriptions.join(', ') %></span>
         </div>
         <% end %>
       </div>
