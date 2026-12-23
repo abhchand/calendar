@@ -59,31 +59,18 @@ events = json.each_with_index.map { |data, idx| parse_event(data, idx + 1) }
 
 week_starts_on_idx = Date::ABBR_DAYNAMES.index(WEEK_STARTS_ON)
 
-# Adjust start date so that the calendar begins on the desired "start of week"
-first_day = START_DATE
-first_day -= 1 until first_day.wday == week_starts_on_idx
+# Each month is a list of weeks, and each week is a list of 7 days. Days that belong
+# to another month or are outside of the date range are `nil`, and shown as blanks.
+months = (START_DATE..END_DATE).group_by { |date| [date.year, date.month] }.map do |(year, month), dates|
+  weeks = dates
+    .group_by { |date| date - (date.wday - week_starts_on_idx) % 7 }
+    .map { |week_start, days| Array.new(7) { |i| days.find { |day| day == week_start + i } } }
 
-# Maps the first day of each month to its weeks. Keyed by year and month, so that
-# a trailing January is kept separate from the first one.
-calendar = {}
-
-first_day.step(END_DATE, 7) do |date|
-  week = (date..(date + 6)).to_a
-
-  # If a week spans across a new month, we want to include this week in the
-  # NEW month, so we look at the last day
-  month = Date.new(week.last.year, week.last.month, 1)
-  calendar[month] ||= []
-  calendar[month] << week
+  { first_day: Date.new(year, month, 1), weeks: weeks }
 end
 
-# Split the months into two columns, at the start of the month that is closest to
-# the midpoint of the date range (e.g. July 1 for a standard year)
-midpoint = START_DATE + (END_DATE - START_DATE).to_i / 2
-month_start = Date.new(midpoint.year, midpoint.month, 1)
-split_date = [month_start, month_start.next_month].min_by { |d| (d - midpoint).abs }
-
-columns = calendar.partition { |month, _| month < split_date }.reject(&:empty?)
+# Single letter names, in the order they're shown
+day_names = Date::ABBR_DAYNAMES.rotate(week_starts_on_idx).map { |name| name[0] }
 
 #
 # Render pages
@@ -94,16 +81,16 @@ event_dates = events.flat_map { |e| (e[:start]..e[:end]).to_a }.to_set
 
 # Maps dates to the event labels shown on the given page. An event is labelled only
 # on its first day, so that the label appears once even if it spans several weeks.
-# Events already under way when the calendar begins are labelled on `first_day`.
+# Events already under way when the calendar begins are labelled on `START_DATE`.
 #
 # The main page shows all names. Other pages only show names of events that list
 # the page.
-def labels_for(page, events, first_day)
+def labels_for(page, events)
   events.each_with_object({}) do |event, labels|
-    next if event[:end] < first_day
+    next if event[:end] < START_DATE
 
     visible = page == MAIN_PAGE || event[:visibility].include?(page)
-    date = [event[:start], first_day].max
+    date = [event[:start], START_DATE].max
 
     labels[date] ||= []
     labels[date] << (visible ? event[:name] : 'Busy')
@@ -117,9 +104,10 @@ pages = [MAIN_PAGE, *events.flat_map { |e| e[:visibility] }.uniq.sort]
 output = pages.to_h do |page|
   html = template.result_with_hash(
     year: START_DATE.year,
-    columns: columns,
+    months: months,
+    day_names: day_names,
     event_dates: event_dates,
-    labels: labels_for(page, events, first_day)
+    labels: labels_for(page, events)
   )
   [File.join(OUTPUT_DIR, "#{page}.html"), html]
 end
