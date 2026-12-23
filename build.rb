@@ -4,6 +4,7 @@
 
 require 'erb'
 require 'json'
+require 'set'
 
 require_relative 'config'
 
@@ -80,16 +81,24 @@ end
 # Render pages
 #
 
-# Maps each date to the event names shown on the given page. The main page shows
-# all names. Other pages only show names of events that list the page.
-def event_map_for(page, events)
-  events.each_with_object({}) do |event, map|
-    visible = page == MAIN_PAGE || event[:visibility].include?(page)
+# Dates to highlight, which are the same on every page
+event_dates = events.flat_map { |e| (e[:start]..e[:end]).to_a }.to_set
 
-    (event[:start]..event[:end]).each do |date|
-      map[date] ||= []
-      map[date] << (visible ? event[:name] : 'Busy')
-    end
+# Maps dates to the event labels shown on the given page. An event is labelled only
+# on its first day, so that the label appears once even if it spans several weeks.
+# Events already under way when the calendar begins are labelled on `first_day`.
+#
+# The main page shows all names. Other pages only show names of events that list
+# the page.
+def labels_for(page, events, first_day)
+  events.each_with_object({}) do |event, labels|
+    next if event[:end] < first_day
+
+    visible = page == MAIN_PAGE || event[:visibility].include?(page)
+    date = [event[:start], first_day].max
+
+    labels[date] ||= []
+    labels[date] << (visible ? event[:name] : 'Busy')
   end
 end
 
@@ -101,7 +110,8 @@ output = pages.to_h do |page|
   html = template.result_with_hash(
     year: START_DATE.year,
     calendar: calendar,
-    event_map: event_map_for(page, events)
+    event_dates: event_dates,
+    labels: labels_for(page, events, first_day)
   )
   [File.join(OUTPUT_DIR, "#{page}.html"), html]
 end

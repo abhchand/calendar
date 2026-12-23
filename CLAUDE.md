@@ -21,7 +21,7 @@ python3 -m http.server --directory ./docs/ 9000   # preview at localhost:9000
 - `extract.rb`: writes the events that start within the date range to `events.json`.
 - `calendar.rb`: `ICSParser`, a small hand-written ICS parser that returns `Event(summary, start, end, rrule)` structs with `Date` values.
 - `build.rb`: validates `events.json`, groups weeks into months, and renders the template once per page.
-- `index.html.erb`: the template for every page, with inline CSS and JS. Receives `year`, `calendar` (first day of each month => array of 7-day weeks) and `event_map` (`Date` => array of names to show). Today's date is highlighted client-side.
+- `index.html.erb`: the template for every page, with inline CSS and JS. Receives `year`, `calendar` (first day of each month => array of 7-day weeks), `event_dates` (set of dates to highlight) and `labels` (`Date` => array of names to show). Today's date is highlighted client-side.
 - `ics2tsv.sh`: standalone helper that dumps every event in an ICS file as TSV. Not part of the build, and it does not filter by date.
 
 ## Visibility
@@ -34,11 +34,12 @@ Events in `events.json` have `name`, `start_date`, `end_date` (inclusive) and an
 
 ## Privacy
 
-`rna.ics`, `events.json` and the pages in `docs/` contain private events. All are gitignored; never commit them, and don't copy event details into code, docs or commit messages. Hidden names must never reach a page's HTML: `event_map_for` in `build.rb` replaces them before rendering, so don't pass raw events to the template.
+`rna.ics`, `events.json` and the pages in `docs/` contain private events. All are gitignored; never commit them, and don't copy event details into code, docs or commit messages. Hidden names must never reach a page's HTML: `labels_for` in `build.rb` replaces them before rendering, so don't pass raw events to the template.
 
 ## Behavior to know before changing things
 
 - **Month grouping:** a week belongs to the month of its *last* day, so a week spanning two months appears under the later one.
+- **Event labels:** an event is labelled only in the week it starts (or the first week shown, if it began earlier), though all its days are highlighted.
 - **Trailing months:** `calendar` is keyed by year and month, so if `END_DATE` runs into the following January, it gets its own row after December.
 - **Displayed year:** the page heading is the year of `START_DATE`, even though the first week may begin in the previous year.
 - **End dates:** ICS end times are exclusive, `Event#end` is inclusive. `ICSParser` moves events ending at midnight, including all-day events, back a day.

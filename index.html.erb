@@ -186,13 +186,13 @@
               <% descriptions = [] %>
               <div class='days'>
                 <% week.each do |day| %>
-                  <% descriptions << event_map[day] %>
+                  <% descriptions << labels[day] %>
                   <div
                     class='<%=
                       [
                         'day',
                         ('day--weekend' if [0,6].include?(day.wday)),
-                        ('day--event' if event_map.key?(day))
+                        ('day--event' if event_dates.include?(day))
                       ].compact.join(' ')
                     %>'
                     data-date='<%= day.strftime('%Y-%m-%d') %>'>
